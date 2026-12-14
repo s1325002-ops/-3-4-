@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>食鹽溶解虛擬實驗室</title>
+<style>
+:root{--bg:#f6f9fc;--ink:#10202e;--card:#fff;--pri:#0a5cad;--ok:#0b7a3b;--no:#b3261e;--line:#9db3c8}
+html{font-size:17px}body.big{font-size:21px}
+*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6;font-size:1rem}
+header{background:var(--pri);color:#fff;padding:.6rem 1rem;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between}
+h1{font-size:1.3rem;margin:0}h2{margin:.2rem 0 .5rem;font-size:1.25rem}
+button{font:inherit;cursor:pointer;border:2px solid var(--pri);background:#fff;color:var(--pri);border-radius:10px;padding:.5rem .9rem}
+button:focus-visible{outline:4px solid #ff9f1c;outline-offset:2px}
+header button{border-color:#fff;background:transparent;color:#fff}
+nav{display:flex;flex-wrap:wrap;gap:.4rem;padding:.6rem 1rem}
+nav button.on{background:var(--pri);color:#fff}
+main{display:grid;grid-template-columns:1fr 1fr;gap:1rem;padding:0 1rem 1.5rem}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+section{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:1rem}
+.cups{display:flex;gap:1rem;justify-content:center;flex-wrap:wrap}
+figure{margin:0;text-align:center;width:11rem}svg.cup{width:100%;height:auto;overflow:visible}
+figcaption{font-size:.95rem;border-top:2px solid var(--line);margin-top:.3rem;padding-top:.3rem}
+.rod{display:none}.stir .rod{display:block;transform-origin:60px 0;animation:sw .5s infinite alternate}
+@keyframes sw{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+@keyframes fill{from{width:0}to{width:100%}}
+.bar{height:16px;border:2px solid var(--pri);border-radius:9px;overflow:hidden;margin:.6rem 0}.bar i{display:block;height:100%;background:var(--pri);animation:fill linear forwards}
+.card{border:3px solid var(--pri);border-radius:14px;padding:.8rem;background:#eef6ff;animation:pulse .8s}
+@keyframes pulse{from{box-shadow:0 0 0 10px #ff9f1c}to{box-shadow:0 0 0 0 #ff9f1c}}
+.sn{font-weight:700;color:var(--pri)}.big{font-size:1.25rem;font-weight:700}
+.go,.opt{display:block;width:100%;margin:.5rem 0;font-weight:700;font-size:1.1rem}
+.go{background:var(--pri);color:#fff}.opt.on{background:#ffe8a3;border-color:#a56a00;color:#000}
+.ok{color:var(--ok);font-weight:700}.no{color:var(--no);font-weight:700}
+.concl{background:#e8f7ee;border:2px solid var(--ok);border-radius:10px;padding:.6rem;margin:.5rem 0}
+.talk{background:#fff6dc;border:2px dashed #a56a00;border-radius:10px;padding:.6rem;margin:.5rem 0}
+ol.ov{padding-left:1.4rem}ol.ov li{padding:.15rem .3rem}ol.ov li.done{color:#555}ol.ov li.done::marker{content:"✔ "}
+ol.ov li.now{background:#ffe8a3;font-weight:700;border-radius:6px}ol.ov li.now::marker{content:"👉 "}
+table{border-collapse:collapse;width:100%}td,th{border:2px solid var(--line);padding:.2rem .5rem;text-align:center}
+.note{font-size:.9rem;color:#334}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important}.stir .rod{animation:none}}
+</style></head><body>
+<header><h1>🧂 食鹽溶解虛擬實驗室</h1><button id="fs" aria-pressed="false">🔠 放大字體</button></header>
+<nav id="tabs" aria-label="選擇實驗"></nav>
+<main><section aria-label="實驗桌"><h2>🔬 實驗桌</h2><div class="cups" id="lab"></div><div id="rec"></div>
+<h2>📋 步驟一覽</h2><ol class="ov" id="ov"></ol></section>
+<section aria-label="操作區" id="panel"></section></main>
+<div id="live" aria-live="polite" style="position:absolute;left:-9999px"></div>
+<script>
+const $=q=>document.querySelector(q);
+const cup=(ml,temp,name='')=>({ml,temp,name,salt:0,d:0,stir:0});
+const L=c=>.36*c.ml*(c.temp>40?1.06:1);   // 溶解上限(克)：20°C 時 50 毫升約 18 克
+const dis=c=>c.d=Math.min(c.salt,L(c));
+const sp=g=>Math.round(g/5*10)/10;          // 1 平匙 ≈ 5 克（模擬設定）
+const water=(n,t,name)=>({ic:'🥛',t:`準備燒杯，倒入 ${n} 毫升的水`,b:`倒入 ${n} 毫升水`,go:s=>s.cups.push(cup(n,t,name))});
+const add4=(t)=>({ic:'🥄',t:t||'每一杯都加入 4 平匙食鹽（約 20 克）',b:'加入 4 平匙食鹽',go:s=>s.cups.forEach(c=>c.salt=20)});
+const E=[
+{n:'1 能無限溶解嗎？',q:'食鹽放進一杯水裡，一匙一匙一直加下去，你覺得會怎樣？',
+ opts:[{t:'可以一直溶解，不會有上限',ok:0},{t:'加到某個量之後，就溶解不了',ok:1},{t:'我不確定',ok:0}],
+ ov:['準備 50 毫升水','加入 1 平匙食鹽','攪拌，並記錄有沒有完全溶解','重複第 2、3 步，直到杯底有鹽溶不掉','記下匙數，寫結論'],
+ hl:s=>!s.cups.length?0:s.fin?4:s.ph==='st'?2:1,
+ steps:s=>{if(!s.cups.length)return water(50,20);const c=s.cups[0];if(s.fin)return null;
+  if(s.ph!=='st')return{ic:'🥄',t:`第 ${s.n+1} 匙：加入 1 平匙食鹽（約 5 克）`,b:'加入 1 平匙食鹽',go:s=>{c.salt+=5;s.ph='st'}};
+  return{ic:'🌀',t:'用玻璃棒攪拌，攪到不再變化，再看杯底',b:'開始攪拌',ms:1800,go:()=>c.stir=1,fin:s=>{c.stir=0;dis(c);s.n++;const ok=c.salt-c.d<.01;s.rec.push([s.n,ok]);s.ph='ad';if(!ok)s.fin=1}}},
+ res:s=>`加到第 <b>${s.n}</b> 匙時，杯底出現溶不掉的食鹽，前 <b>${s.n-1}</b> 匙可以完全溶解。<br><b>結論：食鹽在一定量的水中，溶解有上限，不能無限溶解。</b>`,
+ talk:'為什麼第 4 匙會剩下來？如果換成 100 毫升的水，結果會一樣嗎？'},
+{n:'2 水溫的影響',q:'20°C 的水和 60°C 的水，各加同樣多的食鹽，溶解的量會一樣嗎？',
+ opts:[{t:'60°C 熱水溶解較多',ok:1},{t:'20°C 冷水溶解較多',ok:0},{t:'兩杯一樣多',ok:0}],
+ fixed:[water(50,20,'A 杯'),{ic:'♨️',t:'再準備第二杯 50 毫升、60°C 的熱水',b:'倒入 60°C 熱水',go:s=>s.cups.push(cup(50,60,'B 杯'))},add4(),
+  {ic:'🌀',t:'同時攪拌兩杯，攪到不再變化',b:'攪拌兩杯',ms:1800,go:s=>s.cups.forEach(c=>c.stir=1),fin:s=>s.cups.forEach(c=>{c.stir=0;dis(c)})},
+  {ic:'👀',t:'比較兩杯杯底的食鹽沉澱量，看下方文字記錄',b:'我比較好了'}],
+ res:s=>`20°C：沉澱<b>較多</b>（溶解 ${sp(s.cups[0].d)} 匙）；60°C：沉澱<b>較少</b>（溶解 ${sp(s.cups[1].d)} 匙）。<br><b>結論：水溫越高，食鹽能溶解的量越多。</b>`,
+ talk:'兩杯用的水量、鹽量一樣嗎？為什麼要「只改變水溫」？（真實食鹽的差異很小，要很仔細比較）'},
+{n:'3 增加水量',q:'有什麼方法，可能讓食鹽溶解更多？請先想一想再選。',
+ opts:[{t:'增加水量',ok:1},{t:'只要攪拌更久',ok:0},{t:'再多加一些食鹽',ok:0}],
+ fixed:[water(50,20,'燒杯'),add4('加入 4 平匙食鹽（約 20 克）'),
+  {ic:'🌀',t:'攪拌到無法再溶解，看杯底',b:'攪拌',ms:1800,go:s=>s.cups[0].stir=1,fin:s=>{s.cups[0].stir=0;dis(s.cups[0])}},
+  {ic:'💧',t:'再加入 50 毫升的常溫水',b:'加入 50 毫升水',go:s=>s.cups[0].ml=100},
+  {ic:'🌀',t:'繼續攪拌，觀察杯底的鹽粒',b:'再攪拌',ms:1800,go:s=>s.cups[0].stir=1,fin:s=>{s.cups[0].stir=0;dis(s.cups[0])}}],
+ res:s=>`加水前杯底有剩下的食鹽；加水後鹽粒<b>全部溶解</b>了。<br><b>結論：增加水量，可以提高食鹽的溶解量。</b>`,
+ talk:'除了加水，還有哪個方法可能增加溶解量？（想一想上一個實驗）'},
+{n:'4 攪拌的作用',q:'攪拌的目的是什麼？一杯攪拌、一杯靜置，會有什麼不同？',
+ opts:[{t:'讓食鹽溶得更快',ok:1},{t:'讓食鹽溶解的量變多',ok:0},{t:'沒有任何差別',ok:0}],
+ fixed:[water(50,20,'A 杯（攪拌）'),{ic:'🥛',t:'再準備第二杯 50 毫升常溫水',b:'倒入第二杯水',go:s=>s.cups.push(cup(50,20,'B 杯（靜置）'))},add4(),
+  {ic:'⏱️',t:'A 杯攪拌，B 杯靜置，一起計時 30 秒（模擬），看畫面變化',b:'開始 30 秒',ms:6000,go:s=>s.cups[0].stir=1,fin:s=>{const[a,b]=s.cups;a.stir=0;dis(a);b.d=Math.min(b.salt,5,L(b))}},
+  {ic:'👀',t:'比較兩杯：哪一杯溶得比較多？看下方文字記錄',b:'我比較好了'},
+  {ic:'🌀',t:'現在也把 B 杯攪拌，看看最後溶解的量',b:'攪拌 B 杯',ms:1800,go:s=>s.cups[1].stir=1,fin:s=>{s.cups[1].stir=0;dis(s.cups[1])}}],
+ res:s=>`30 秒時，攪拌的 A 杯溶解得<b>明顯比較多</b>；B 杯也攪拌後，兩杯最後溶解量<b>一樣多</b>（${sp(s.cups[0].d)} 匙）。<br><b>結論：攪拌讓食鹽均勻分散，加快溶解速度，但不會增加溶解量。</b>`,
+ talk:'「變快」和「變多」有什麼不同？請用自己的話寫在紙上。'}
+];
+const st=E.map(()=>init());function init(){return{stage:'pred',pred:null,cups:[],k:0,c:0,n:0,rec:[],busy:0}}
+let cur=0;
+const getStep=()=>{const e=E[cur],s=st[cur];return e.steps?e.steps(s):e.fixed[s.k]||null};
+function svg(c){const h=c.ml*1.15,sd=c.salt-c.d,sh=Math.min(40,sd*9),w=c.temp>40;
+ return`<svg class="cup${c.stir?' stir':''}" viewBox="0 0 120 150" aria-hidden="true"><rect x="18" y="${140-h}" width="84" height="${h}" fill="${w?'#ffc78a':'#bfe3ff'}"/>${sh>.5?`<rect x="18" y="${140-sh}" width="84" height="${sh}" fill="#fff" stroke="#444" stroke-dasharray="3 2"/>`:''}<line class="rod" x1="60" y1="-5" x2="60" y2="125" stroke="#7a4a1d" stroke-width="5"/><path d="M16 5V140H104V5" fill="none" stroke="#111" stroke-width="4"/></svg>`}
+const lvl=g=>g<.05?'沒有':g<1.5?'少':g<6?'多':'很多';
+function render(){
+ const e=E[cur],s=st[cur];
+ $('#tabs').innerHTML=E.map((x,i)=>`<button data-t="${i}" class="${i===cur?'on':''}" aria-pressed="${i===cur}">實驗${x.n}</button>`).join('');
+ $('#lab').innerHTML=s.cups.length?s.cups.map(c=>`<figure>${svg(c)}<figcaption><b>${c.name}</b><br>${c.ml} 毫升・${c.temp}°C<br>已溶解：${sp(c.d)} 匙<br>杯底沉澱：<b>${lvl(c.salt-c.d)}</b></figcaption></figure>`).join(''):'<p class="note">（還沒有燒杯，請依右邊步驟操作）</p>';
+ $('#rec').innerHTML=s.rec.length?`<h2>📝 實驗記錄</h2><table><tr><th>匙數</th><th>結果</th></tr>${s.rec.map(r=>`<tr><td>第 ${r[0]} 匙</td><td>${r[1]?'✔ 完全溶解':'✘ 杯底有鹽溶不掉'}</td></tr>`).join('')}</table>`:'';
+ const ov=e.ov||e.fixed.map(x=>x.t),hl=e.hl?e.hl(s):s.k;
+ $('#ov').innerHTML=ov.map((t,i)=>`<li class="${s.stage==='end'||i<hl?'done':i===hl&&s.stage==='run'?'now':''}">${t}</li>`).join('');
+ let p='',msg='';
+ if(s.stage==='pred'){
+  p=`<h2>🤔 先猜一猜</h2><p class="big">${e.q}</p><p class="note">先選一個，再用紙筆寫下你的理由，傳給同組同學看。</p>`+e.opts.map((o,i)=>`<button class="opt ${s.pred===i?'on':''}" data-p="${i}" aria-pressed="${s.pred===i}">${s.pred===i?'✔ ':''}${o.t}</button>`).join('')+(s.pred!=null?`<p class="ok">✔ 已記下你的預測：「${e.opts[s.pred].t}」</p><button class="go" id="start">開始實驗 ▶</button>`:'');
+  msg='請先選擇你的預測';
+ }else if(s.stage==='run'){
+  const x=getStep();
+  if(x){const tot=e.fixed?` / ${e.fixed.length}`:'';
+   p=`<h2>🧪 做實驗</h2><div class="card" tabindex="-1"><div class="sn">步驟 ${s.c+1}${tot}</div><div class="big">${x.ic} ${x.t}</div></div>`+(s.busy?`<div class="bar"><i style="animation-duration:${s.busy}ms"></i></div><p>⏳ 進行中，請看左邊燒杯的變化…</p>`:`<button class="go" id="act">${x.b} ▶</button>`);
+   msg=`步驟 ${s.c+1}：${x.t}`}
+  else{p=`<h2>✅ 實驗完成</h2><p class="big">所有步驟都做完了！</p><button class="go" id="fin">整理結論 ▶</button>`;msg='實驗完成'}
+ }else{
+  const ok=e.opts[s.pred].ok;
+  p=`<h2>🎯 結論</h2><p class="${ok?'ok':'no'}">${ok?'✔ 你的預測和實驗結果相符！':'✘ 預測和結果不同——沒關係，我們用證據修正想法。'}</p><p>你的預測：「${e.opts[s.pred].t}」</p><div class="concl">${e.res(s)}</div><div class="talk">💬 <b>小組討論（用紙筆寫下再互相傳閱）：</b><br>${e.talk}</div><button class="opt" id="redo">🔄 重做這個實驗</button>`+(cur<3?`<button class="go" id="next">下一個實驗 ▶</button>`:'');
+  msg='結論已出現'}
+ $('#panel').innerHTML=p;$('#live').textContent=msg;
+}
+document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const s=st[cur];
+ if(b.dataset.t){cur=+b.dataset.t}
+ else if(b.dataset.p){s.pred=+b.dataset.p}
+ else if(b.id==='start')s.stage='run';
+ else if(b.id==='fin')s.stage='end';
+ else if(b.id==='redo')st[cur]=init();
+ else if(b.id==='next')cur++;
+ else if(b.id==='act'){const x=getStep(),ms=x.ms||0;x.go&&x.go(s);
+  const done=()=>{x.fin&&x.fin(s);s.busy=0;s.k++;s.c++;render()};
+  if(ms){s.busy=ms;render();setTimeout(done,ms);return}done();return}
+ else if(b.id==='fs'){const on=document.body.classList.toggle('big');b.setAttribute('aria-pressed',on)}
+ render()});
+render();
+</script></body></html>
